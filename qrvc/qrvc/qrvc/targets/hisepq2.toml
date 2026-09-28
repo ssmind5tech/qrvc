@@ -1,0 +1,65 @@
+# HiSEP-Q 2.0: quantum extension of the RISC-V Vector (RVV) ISA.
+# Guo, Qin, Chen, Trinitis, Schulz, "Vectorizing Quantum Control: A RISC-V Vector Extension
+# Architecture for Scalable Qubit Systems", arXiv:2607.07372.  RTL: github.com/caps-tum/HiSEP-Q-2.0
+#
+# Encodings follow the paper's Section III (Table II and the field diagrams):
+#   QV.SINGLE  [31:25 GateID][24:20 rs2][19:15 vs1][14:12 000][11:7 Blk_imm][6:0 1010111]
+#   QV.PAIR    [31:25 GateID][24:20 vs2=ctrl][19:15 vs1=tgt][14:12 001][11:7 Blk_imm][6:0 1010111]
+#   QV.ROT.G   [31:25 GateID][24:20 rs2=angle][19:15 vs1][14:12 010][11:7 Blk_imm][6:0 1010111]
+#   QV.ROT.V   [31:25 GateID][24:20 vs2=angles(e32)][19:15 vs1][14:12 011][11:7 Blk_imm][6:0 1010111]
+#
+# NOTE: the paper only specifies GateIDs for H (0x64), CNOT (0x66), MEASURE (0x68) and the
+# resume marker (0x78).  Every entry marked placeholder = true below is an assumption made by
+# qrvc and must be replaced with the real IDs from the HiSEP-Q 2.0 RTL before use on hardware.
+# NOTE: the paper's worked example (Listing 2) encodes qv.cx with funct3=000 and the control
+# register in bits [19:15], which differs from its own Table II; we follow Table II.
+
+[target]
+name = "hisepq2"
+description = "HiSEP-Q 2.0 RISC-V Vector quantum extension (vectorised gate dispatch, up to 128 qubits/instr)"
+codegen = "vector"
+march = "rv32imv"
+clock_mhz = 100
+data_base = 0x1000
+max_qubits = 256
+references = ["arXiv:2607.07372", "https://github.com/caps-tum/HiSEP-Q-2.0"]
+
+[gates]
+h    = { class = "single",   id = 0x64 }
+x    = { class = "single",   id = 0x6A, placeholder = true }
+y    = { class = "single",   id = 0x6C, placeholder = true }
+z    = { class = "single",   id = 0x6E, placeholder = true }
+s    = { class = "single",   id = 0x70, placeholder = true }
+sdg  = { class = "single",   id = 0x71, placeholder = true }
+t    = { class = "single",   id = 0x72, placeholder = true }
+tdg  = { class = "single",   id = 0x73, placeholder = true }
+rx   = { class = "rotation", id = 0x01, placeholder = true }
+ry   = { class = "rotation", id = 0x02, placeholder = true }
+rz   = { class = "rotation", id = 0x03, placeholder = true }
+cx   = { class = "pair",     id = 0x66 }
+cz   = { class = "pair",     id = 0x67, placeholder = true }
+
+[instructions.vsingle]
+mnemonic = "qv.single"
+fields = [[31, 25, "gate"], [24, 20, "rs2"], [19, 15, "vs1"], [14, 12, 0], [11, 7, "blk"], [6, 0, 0x57]]
+
+[instructions.vpair]
+mnemonic = "qv.pair"
+fields = [[31, 25, "gate"], [24, 20, "vs2"], [19, 15, "vs1"], [14, 12, 1], [11, 7, "blk"], [6, 0, 0x57]]
+
+[instructions.vrot_g]
+mnemonic = "qv.rot.g"
+fields = [[31, 25, "gate"], [24, 20, "rs2"], [19, 15, "vs1"], [14, 12, 2], [11, 7, "blk"], [6, 0, 0x57]]
+
+[instructions.vrot_v]
+mnemonic = "qv.rot.v"
+fields = [[31, 25, "gate"], [24, 20, "vs2"], [19, 15, "vs1"], [14, 12, 3], [11, 7, "blk"], [6, 0, 0x57]]
+
+[options]
+mnemonic_prefix = "qv."
+vlen = 128                 # VLEN of the vector engine (bits)
+measure_gate_id = 0x68     # QV.SINGLE GateID for MEASURE (halt asserted until readout)
+resume_gate_id = 0x78      # QV.SINGLE GateID for the resume marker
+emit_resume = true
+single_rs2 = 0             # scalar register passed in rs2 of QV.SINGLE (x0 = none)
+blk_imm = { single = 12, pair = 12, rotation = 12, measure = 12 }  # Blk_imm per class (0..31)

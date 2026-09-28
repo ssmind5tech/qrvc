@@ -1,0 +1,56 @@
+{
+  "name": "qrvc-vscode",
+  "displayName": "qrvc: OpenQASM to RISC-V",
+  "description": "OpenQASM syntax highlighting, live diagnostics, and one-click compilation to RISC-V quantum custom-extension assembly (rvq-ref, HiSEP-Q 2.0, or your own TOML target).",
+  "version": "0.1.0",
+  "publisher": "qrvc",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://example.com/qrvc.git" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages", "Linters", "Other"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "openqasm",
+        "aliases": ["OpenQASM", "qasm"],
+        "extensions": [".qasm", ".inc"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "openqasm", "scopeName": "source.openqasm", "path": "./syntaxes/openqasm.tmLanguage.json" }
+    ],
+    "commands": [
+      { "command": "qrvc.compile", "title": "Compile to RISC-V", "category": "qrvc", "icon": "$(chip)" },
+      { "command": "qrvc.compileListing", "title": "Show Machine-Code Listing", "category": "qrvc" },
+      { "command": "qrvc.verify", "title": "Verify Compiled Program (emulate vs. reference)", "category": "qrvc" },
+      { "command": "qrvc.run", "title": "Run on Emulator", "category": "qrvc" },
+      { "command": "qrvc.selectTarget", "title": "Select Target", "category": "qrvc" },
+      { "command": "qrvc.saveAssembly", "title": "Save Assembly File (.s)", "category": "qrvc" }
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "qrvc.compile", "when": "editorLangId == openqasm", "group": "navigation" }
+      ],
+      "editor/context": [
+        { "command": "qrvc.compile", "when": "editorLangId == openqasm", "group": "qrvc@1" },
+        { "command": "qrvc.verify", "when": "editorLangId == openqasm", "group": "qrvc@2" }
+      ]
+    },
+    "keybindings": [
+      { "command": "qrvc.compile", "key": "ctrl+alt+b", "mac": "cmd+alt+b", "when": "editorLangId == openqasm" }
+    ],
+    "configuration": {
+      "title": "qrvc",
+      "properties": {
+        "qrvc.pythonPath": { "type": "string", "default": "python3", "description": "Python interpreter that has qrvc installed (pip install qrvc)." },
+        "qrvc.target": { "type": "string", "default": "rvq-ref", "description": "Built-in target name (rvq-ref, hisepq2) or path to a .toml target description." },
+        "qrvc.optimizationLevel": { "type": "integer", "default": 1, "enum": [0, 1], "description": "Optimisation level." },
+        "qrvc.liveDiagnostics": { "type": "boolean", "default": true, "description": "Check the program as you type." },
+        "qrvc.shots": { "type": "integer", "default": 1024, "description": "Shots for Run / Verify." }
+      }
+    }
+  }
+}
