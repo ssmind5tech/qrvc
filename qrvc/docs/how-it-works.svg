@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 296" width="760" height="296" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="How qrvc works">
+<rect width="760" height="296" rx="10" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a8a80"/></marker></defs>
+<text x="36" y="34" font-size="15" font-weight="600" fill="#1f2328" text-anchor="start">qrvc turns a quantum program into code for the hardware it is told about</text>
+<g fill="none" stroke="#8a8a80" stroke-width="1.25"><path d="M190 100H212" marker-end="url(#a)"/><path d="M368 100H390" marker-end="url(#a)"/><path d="M546 100H568" marker-end="url(#a)"/><path d="M291 184V138" marker-end="url(#a)"/><path d="M469 138V182" marker-end="url(#a)"/></g>
+<rect x="36" y="64" width="154" height="72" rx="8" fill="none" stroke="#8a8a80" stroke-width="1.25"/>
+<text x="113.0" y="88" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Quantum program</text>
+<text x="113.0" y="108" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">Written in</text>
+<text x="113.0" y="124" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">OpenQASM 2 or 3</text>
+<rect x="214" y="64" width="154" height="72" rx="8" fill="#2f6fdb" fill-opacity="0.12" stroke="#2f6fdb" stroke-width="2"/>
+<text x="291.0" y="88" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">qrvc compiler</text>
+<text x="291.0" y="108" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="middle">Translates gates to</text>
+<text x="291.0" y="124" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="middle">hardware instructions</text>
+<rect x="392" y="64" width="154" height="72" rx="8" fill="none" stroke="#8a8a80" stroke-width="1.25"/>
+<text x="469.0" y="88" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">RISC-V program</text>
+<text x="469.0" y="108" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">Assembly file or</text>
+<text x="469.0" y="124" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">machine code</text>
+<rect x="570" y="64" width="154" height="72" rx="8" fill="none" stroke="#8a8a80" stroke-width="1.25"/>
+<text x="647.0" y="88" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Control processor</text>
+<text x="647.0" y="108" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">RISC-V core that</text>
+<text x="647.0" y="124" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">drives the qubits</text>
+<rect x="214" y="184" width="154" height="72" rx="8" fill="none" stroke="#8a8a80" stroke-width="1.25"/>
+<text x="291" y="208" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Hardware profile</text>
+<text x="291" y="228" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">TOML file listing</text>
+<text x="291" y="244" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="middle">gates and encodings</text>
+<rect x="392" y="184" width="332" height="88" rx="8" fill="none" stroke="#8a8a80" stroke-width="1.25"/>
+<text x="408" y="208" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">Verification</text>
+<text x="408" y="228" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">An emulator runs the code and confirms it</text>
+<text x="408" y="244" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">matches the original program.</text>
+<text x="408" y="260" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">Cross-checked with Qiskit and QEMU.</text>
+<text x="299" y="166" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">configures</text>
+<text x="477" y="166" font-size="11.5" font-weight="400" fill="#57606a" text-anchor="start">checked by</text>
+</svg>

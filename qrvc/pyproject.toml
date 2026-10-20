@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qrvc"
+version = "0.1.0"
+description = "Lightweight OpenQASM 2/3 -> RISC-V quantum custom-extension compiler with a built-in verifier"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = ["numpy>=1.22"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+board = ["pyserial>=3.5"]
+
+[project.scripts]
+qrvc = "qrvc.cli:main"
+
+[tool.setuptools]
+packages = ["qrvc"]
+
+[tool.setuptools.package-data]
+qrvc = ["targets/*.toml"]
