@@ -13,7 +13,6 @@ dependencies = ["numpy>=1.22"]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
-board = ["pyserial>=3.5"]
 
 [project.scripts]
 qrvc = "qrvc.cli:main"

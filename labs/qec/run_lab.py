@@ -9,6 +9,7 @@ theory.
 Usage:
   python labs/qec/run_lab.py                      # qrvc's emulator (fast, no extra tools)
   python labs/qec/run_lab.py --qemu               # classical code runs on QEMU instead
+  python labs/qec/run_lab.py --board aries --port /dev/ttyUSB0 --shots 200   # on a real ARIES board
   python labs/qec/run_lab.py --gate-flip 0.01     # exercise: noisy gates as well
   python labs/qec/run_lab.py --shots 5000 --p 0.05 0.1 0.2
 """
@@ -68,6 +69,32 @@ def qemu_counts_factory(out, cross: str | None, qemu: str):
     return run, board
 
 
+def monitor_counts_factory(out, mon, cross: str):
+    """Like qemu_counts_factory, on a board running the vegamon loader (one program at a time)."""
+    import tempfile
+
+    import qemu_run as qr
+    fw_bin = qr.build_firmware(out, Path(tempfile.mkdtemp(prefix="qec-lab-")), cross, mon.board, qr.ecall_mode(mon))
+    dev = qr.QuantumDevice(out)
+
+    def run(p, g, shots, seed):
+        board = qr.MonitorBoard(mon, fw_bin)
+        rng = np.random.default_rng(seed)
+        counts: dict[str, int] = {}
+        try:
+            for _ in range(shots):
+                dev.new_shot(rng)
+                dev.emu.idle_flip, dev.emu.gate_flip = p, g
+                bits, _ = qr.run_shot(board, dev)
+                key = "".join(str(b) for b in reversed(bits))
+                counts[key] = counts.get(key, 0) + 1
+        finally:
+            board.close()
+        return counts
+
+    return run
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--p", type=float, nargs="+", default=DEFAULT_P, help="physical error rates to sweep")
@@ -77,8 +104,19 @@ def main() -> int:
     ap.add_argument("--qemu", action="store_true", help="run the classical code on QEMU (slower)")
     ap.add_argument("--cross", help="RISC-V cross-compiler prefix for --qemu")
     ap.add_argument("--qemu-bin", default="qemu-system-riscv32")
+    ap.add_argument("--board", choices=["aries", "qemu-sim"],
+                    help="run the classical code on a real board (aries, with --port) or the board flow in QEMU")
+    ap.add_argument("--port", help="serial port of the board, e.g. /dev/ttyUSB0 or COM5")
     ap.add_argument("--csv", default=str(HERE / "results.csv"))
     args = ap.parse_args()
+    mon = None
+    if args.board:
+        import tempfile
+
+        import qemu_run as qr
+        from vega_board import connect
+        cross = qr.find_cross(args.cross)
+        mon = connect(args.board, cross, Path(tempfile.mkdtemp(prefix="qec-board-")), args.port, args.qemu_bin)
 
     compiled = {}
     print("Compiling the lab programs for the rvq-ref target:")
@@ -95,7 +133,9 @@ def main() -> int:
 
     runners, boards = {}, []
     for key, *_ in PROGRAMS:
-        if args.qemu:
+        if mon is not None:
+            runners[key] = monitor_counts_factory(compiled[key], mon, cross)
+        elif args.qemu:
             run, board = qemu_counts_factory(compiled[key], args.cross, args.qemu_bin)
             runners[key] = run
             boards.append(board)
@@ -103,7 +143,8 @@ def main() -> int:
             runners[key] = (lambda out: lambda p, g, shots, seed:
                             emulate_counts(out, shots, seed, idle_flip=p, gate_flip=g))(compiled[key])
 
-    engine = "QEMU (independent RISC-V core)" if args.qemu else "qrvc emulator"
+    engine = ({"aries": "the ARIES board's VEGA ET1031 core", "qemu-sim": "QEMU (board flow)"}[args.board]
+              if args.board else "QEMU (independent RISC-V core)" if args.qemu else "qrvc emulator")
     noise = f"idle bit-flip p per qubit" + (f", plus gate bit-flip {args.gate_flip}" if args.gate_flip else "")
     print(f"\nLogical error rate, {args.shots} shots per point, on {engine}; noise: {noise}\n")
     hdr = f"{'p':>6} | " + " | ".join(f"{label:>26}" for _, _, label, _ in PROGRAMS) + " | theory (code)"
@@ -132,6 +173,8 @@ def main() -> int:
     finally:
         for b in boards:
             b.close()
+        if mon is not None:
+            mon.close()
 
     print()
     if args.gate_flip:

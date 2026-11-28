@@ -2,21 +2,11 @@
     .section .text.init
     .globl _start
 _start:
-#ifdef BOARD_MON
-    la   t0, __bss_start        # the loader copies only the image: clear .bss first
-    la   t1, __bss_end
-0:  bgeu t0, t1, 1f
-    sw   zero, 0(t0)
-    addi t0, t0, 4
-    j    0b
-1:  la   t0, __mon_return       # vegamon passes its return address in a0
-    sw   a0, 0(t0)
-#endif
     la   sp, __stack_top
     la   t0, trap_entry
     csrw mtvec, t0
     call main
-2:  j 2b
+1:  j 1b
 
 # ---- trap entry: save x1..x31 into a frame (frame[i] = xi), call trap_handler(frame), restore
     .balign 4
@@ -59,7 +49,3 @@ __qemu_done:
     .section .bss
     .balign 4
 save_area: .space 64
-#ifdef BOARD_MON
-    .globl __mon_return
-__mon_return: .space 4
-#endif

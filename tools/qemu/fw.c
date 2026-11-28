@@ -13,15 +13,19 @@
  *   fw -> host  "D <c0 c1 ... cN-1>"            classical bits after the shot
  *   fw -> host  "E cause mepc tval"             unexpected exception (fatal)
  *
- * Board-specific parts: UART_BASE, the LSR bits, and poweroff().  Everything else is
- * portable RV32IM + Zicsr.
+ * Board-specific parts: UART_BASE / UART_STRIDE and poweroff().  Built with -DBOARD_MON for a
+ * real board (tools/board/vega_board.py): the program is started by the vegamon loader and
+ * returns to it instead of powering off.  Everything else is portable RV32IM + Zicsr.
  */
 #include <stdint.h>
 
 #ifndef UART_BASE
 #define UART_BASE 0x10000000u   /* QEMU 'virt' ns16550a */
 #endif
-#define REG8(off) (*(volatile uint8_t *)(UART_BASE + (off)))
+#ifndef UART_STRIDE
+#define UART_STRIDE 1           /* bytes between registers: 1 on QEMU, 4 on THEJAS32 (ARIES) */
+#endif
+#define REG8(off) (*(volatile uint8_t *)(UART_BASE + (off) * UART_STRIDE))
 #define UART_THR 0
 #define UART_RBR 0
 #define UART_LSR 5
@@ -67,10 +71,16 @@ static int readline(char *buf, int max) {
     return n;
 }
 
-static void poweroff(void) {
+#ifdef BOARD_MON
+extern void (*__mon_return)(uint32_t);           /* saved by crt.S: back to the vegamon loader */
+static void poweroff(uint32_t code) { __mon_return(code); for (;;) {} }
+#else
+static void poweroff(uint32_t code) {
+    (void)code;
     *(volatile uint32_t *)0x100000u = 0x5555;   /* QEMU 'virt' sifive_test finisher */
     for (;;) {}
 }
+#endif
 
 static inline uint32_t csr_mcause(void) { uint32_t v; __asm__ volatile("csrr %0, mcause" : "=r"(v)); return v; }
 static inline uint32_t csr_mepc(void)   { uint32_t v; __asm__ volatile("csrr %0, mepc" : "=r"(v)); return v; }
@@ -78,12 +88,18 @@ static inline uint32_t csr_mtval(void)  { uint32_t v; __asm__ volatile("csrr %0,
 static inline void csr_set_mepc(uint32_t v) { __asm__ volatile("csrw mepc, %0" :: "r"(v)); }
 
 void trap_handler(uint32_t *frame) {
-    uint32_t cause = csr_mcause(), epc = csr_mepc();
-    if (cause != 2) {                       /* only illegal-instruction traps are expected */
+    uint32_t cause = csr_mcause(), epc = csr_mepc(), w, next;
+    if (cause == 2) {                       /* the quantum instruction itself trapped (illegal instruction) */
+        w = *(volatile uint32_t *)epc;      /* read the word itself (mtval may be 0 on some cores) */
+        next = epc + 4;
+    } else if (cause == 11) {               /* ecall mode: 'ecall' followed by the quantum instruction word, */
+        w = *(volatile uint32_t *)(epc + 4); /* for cores that silently ignore custom opcodes (VEGA ET1031) */
+        next = epc + 8;
+    } else {
         puts_("E "); puthex(cause); putc_(' '); puthex(epc); putc_(' '); puthex(csr_mtval()); putc_('\n');
-        poweroff();
+        poweroff(1);
+        return;
     }
-    uint32_t w = *(volatile uint32_t *)epc; /* read the instruction itself (mtval may be 0 on some cores) */
     uint32_t rs1 = (w >> 15) & 31, rs2 = (w >> 20) & 31;
     puts_("Q "); puthex(w);
     putc_(' '); puthex(rs1 ? frame[rs1] : 0);
@@ -95,7 +111,7 @@ void trap_handler(uint32_t *frame) {
     for (int i = 0; i < 2; i++) rd = rd * 16 + (uint32_t)hexval(buf[i]);
     for (int i = 2; i < 10; i++) val = val * 16 + (uint32_t)hexval(buf[i]);
     if (rd && rd < 32) frame[rd] = val;
-    csr_set_mepc(epc + 4);
+    csr_set_mepc(next);
 }
 
 int main(void) {
@@ -103,7 +119,7 @@ int main(void) {
     puts_("READY\n");
     for (;;) {
         readline(buf, sizeof buf);
-        if (buf[0] == 'X') poweroff();
+        if (buf[0] == 'X') poweroff(0);
         if (buf[0] != 'S') continue;
 #if NCBITS > 0
         for (int i = 0; i < NCBITS; i++) __qrvc_cbits[i] = 0;

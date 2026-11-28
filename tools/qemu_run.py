@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run qrvc-compiled programs on an emulated RISC-V core in QEMU (trap-and-emulate).
+"""Run qrvc-compiled programs on a RISC-V core, emulated in QEMU or on a real board (trap-and-emulate).
 
 The compiled program executes natively in QEMU (qemu-system-riscv32, 'virt' board).  Each custom
 quantum instruction traps; the firmware in tools/qemu/ forwards it over the UART to this script,
@@ -12,13 +12,20 @@ Checks per circuit:
     source circuit's statevector (fidelity 1), and measurement->bit mapping must match
   * sampling (all circuits): outcome distribution over --shots shots vs the reference
 
+Real hardware: --board aries --port /dev/ttyUSB0 runs the same checks on a C-DAC ARIES board
+(THEJAS32 / VEGA ET1031).  A small resident loader (tools/board/) is uploaded once through the
+board's boot ROM; after that every circuit is loaded over the serial port, with no resets.
+--board qemu-sim runs that exact loader flow in QEMU with the board's 250 KB memory limit.
+
 Usage:
   python tools/qemu_run.py FILE_OR_DIR [...] [--shots 200] [--cross riscv64-unknown-elf-]
+  python tools/qemu_run.py FILE_OR_DIR [...] --board aries --port /dev/ttyUSB0 [--shots 100]
 """
 from __future__ import annotations
 
 import argparse
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -38,6 +45,7 @@ from qrvc.errors import CompileError  # noqa: E402
 from qrvc.sim import StateVector, final_state, has_midcircuit_behaviour, sample  # noqa: E402
 
 FW = HERE / "qemu"
+sys.path.insert(0, str(HERE / "board"))
 CROSS_CANDIDATES = ["riscv64-unknown-elf-", "riscv32-unknown-elf-", "riscv-none-elf-", "riscv64-linux-gnu-"]
 
 
@@ -49,8 +57,26 @@ def find_cross(user: str | None) -> str:
              "or pass --cross PREFIX")
 
 
-def build_firmware(out, workdir: Path, cross: str) -> Path:
+QUANTUM_WORD = re.compile(r"^(\s*)\.4byte (0x[0-9a-fA-F]{8})(\s*#\s*q\..*)$", re.M)
+
+
+def ecall_mode(mon) -> bool:
+    """On a core that ignores custom opcodes but traps on ecall, each quantum instruction is preceded by ecall."""
+    if mon is None:
+        return False
+    if os.environ.get("QRVC_FORCE_ECALL"):        # testing the ecall path on QEMU
+        return True
+    return not mon.caps.custom0_traps and mon.caps.ecall_traps
+
+
+def build_firmware(out, workdir: Path, cross: str, board=None, ecall: bool = False) -> Path:
+    """Build the trap-and-emulate firmware with the program linked in.  For a board, returns a raw .bin.
+    ecall=True prefixes every quantum instruction with 'ecall' (the firmware reads the word after it)."""
     gas = out.gas("prog.qasm")
+    if ecall:
+        gas, n = QUANTUM_WORD.subn(r"\1ecall\n\1.4byte \2\3", gas)
+        if n == 0 and out.stats().get("quantum_instructions"):
+            raise RuntimeError("could not find the quantum instructions in the assembly")
     # the program's entry becomes qprog_start; its final halt loop returns to the firmware instead
     gas = gas.replace(".globl _start", ".globl qprog_start").replace("\n_start:", "\nqprog_start:")
     gas, n = re.subn(r"\bj __qrvc_halt\b", "j __qemu_done", gas)
@@ -60,8 +86,14 @@ def build_firmware(out, workdir: Path, cross: str) -> Path:
         gas = gas.replace("\n__qrvc_cbits:", "\n    .globl __qrvc_cbits\n__qrvc_cbits:")
     (workdir / "prog.S").write_text(gas)
     elf = workdir / "fw.elf"
-    common = ["-mabi=ilp32", "-nostdlib", "-ffreestanding", "-O2", f"-DNCBITS={out.source.n_clbits}",
-              "-T", str(FW / "link.ld"), str(FW / "crt.S"), str(FW / "fw.c"), str(workdir / "prog.S"),
+    ld, extra_defs = FW / "link.ld", []
+    if board is not None:
+        from vega_board import app_linker_script, board_defines
+        ld = workdir / "app.ld"
+        ld.write_text(app_linker_script(board))
+        extra_defs = board_defines(board)
+    common = ["-mabi=ilp32", "-nostdlib", "-ffreestanding", "-O2", f"-DNCBITS={out.source.n_clbits}", *extra_defs,
+              "-T", str(ld), str(FW / "crt.S"), str(FW / "fw.c"), str(workdir / "prog.S"),
               "-o", str(elf)]
     # newer toolchains need '_zicsr' for CSR instructions; older ones (GCC < 12, binutils < 2.38)
     # reject that name, and binutils < 2.39 lacks --no-warn-rwx-segments: try in order
@@ -70,6 +102,9 @@ def build_firmware(out, workdir: Path, cross: str) -> Path:
     for extra in variants:
         res = subprocess.run([cross + "gcc", *extra, *common], capture_output=True, text=True)
         if res.returncode == 0:
+            if board is not None:
+                from vega_board import objcopy_bin
+                return objcopy_bin(cross, elf)
             return elf
         errors.append(f"$ {cross}gcc {' '.join(extra)} ...\n{res.stderr.strip()}")
     raise RuntimeError("firmware build failed with every flag set:\n\n" + "\n\n".join(errors))
@@ -109,6 +144,28 @@ class QemuBoard:
             self.p.wait(timeout=5)
         except Exception:  # noqa: BLE001
             self.p.kill()
+
+
+class MonitorBoard:
+    """The same line protocol, on a board (or the QEMU stand-in) running the vegamon loader."""
+
+    def __init__(self, mon, fw_bin: Path):
+        self.mon = mon
+        mon.run(fw_bin)
+        mon.expect("READY", timeout=10)
+
+    def readline(self) -> str:
+        return self.mon.readline(timeout=60)
+
+    def send(self, s: str) -> None:
+        self.mon.send(s)
+
+    def close(self) -> None:
+        try:
+            self.send("X")
+            self.mon.expect("RET", timeout=10)
+        except Exception:  # noqa: BLE001  - a fault already returned to the loader; resync
+            self.mon.hello()
 
 
 class QuantumDevice:
@@ -164,20 +221,22 @@ def key(bits: list[int]) -> str:
     return "".join(str(b) for b in reversed(bits))
 
 
-def check_file(path: Path, args, cross: str) -> tuple[str, str]:
+def check_file(path: Path, args, cross: str, mon=None) -> tuple[str, str]:
     src = path.read_text(encoding="utf-8", errors="replace")
     try:
         out = compile_qasm(src, args.target, str(path))
     except CompileError as e:
         return "UNSUPPORTED", str(e).split("error: ", 1)[-1]
     if out.target.codegen != "scalar":
-        return "UNSUPPORTED", "the QEMU harness runs scalar targets (HiSEP-Q opcodes overlap real RVV instructions)"
+        return "UNSUPPORTED", "this harness runs scalar targets (HiSEP-Q opcodes overlap real RVV instructions)"
     if out.source.n_qubits > args.max_qubits:
         return "SKIP", f"{out.source.n_qubits} qubits > --max-qubits"
     rng = np.random.default_rng(args.seed)
     with tempfile.TemporaryDirectory() as tmp:
-        elf = build_firmware(out, Path(tmp), cross)
-        board = QemuBoard(elf, args.qemu, args.verbose)
+        if mon is None:
+            board = QemuBoard(build_firmware(out, Path(tmp), cross), args.qemu, args.verbose)
+        else:
+            board = MonitorBoard(mon, build_firmware(out, Path(tmp), cross, mon.board, ecall_mode(mon)))
         dev = QuantumDevice(out)
         try:
             t0 = time.perf_counter()
@@ -241,10 +300,27 @@ def main() -> int:
     ap.add_argument("--max-qubits", type=int, default=16)
     ap.add_argument("--skip-transpiled", action="store_true")
     ap.add_argument("-v", "--verbose", action="store_true", help="print the UART traffic")
+    ap.add_argument("--board", default="qemu", choices=["qemu", "qemu-sim", "aries"],
+                    help="qemu: QEMU directly (default); aries: a real ARIES board over --port; "
+                         "qemu-sim: the board flow in QEMU")
+    ap.add_argument("--port", help="serial port of the board, e.g. /dev/ttyUSB0 or COM5")
+    ap.add_argument("--reupload", action="store_true", help="upload the loader again even if one is running")
     args = ap.parse_args()
-    if not shutil.which(args.qemu):
+    if args.board != "aries" and not shutil.which(args.qemu):
         sys.exit(f"'{args.qemu}' not found. Install QEMU (e.g. 'sudo apt install qemu-system-misc') or pass --qemu PATH")
     cross = find_cross(args.cross)
+    mon = None
+    if args.board != "qemu":
+        from vega_board import connect
+        mon = connect(args.board, cross, Path(tempfile.mkdtemp(prefix="qrvc-board-")), args.port, args.qemu,
+                      args.verbose, args.reupload)
+        if not mon.caps.custom0_traps and not mon.caps.ecall_traps:
+            mon.close()
+            sys.exit("This core traps neither on custom-0 instructions nor on ecall, so qrvc programs cannot be "
+                     "emulated on it.")
+        if ecall_mode(mon):
+            print("note: this core ignores custom-0 instructions, so each quantum instruction is sent to the host "
+                  "as 'ecall' + the instruction word; all classical code still runs natively on the core")
 
     files: list[Path] = []
     for p in map(Path, args.paths):
@@ -254,7 +330,7 @@ def main() -> int:
     tally: dict[str, int] = {}
     for f in files:
         try:
-            status, detail = check_file(f, args, cross)
+            status, detail = check_file(f, args, cross, mon)
         except Exception as e:  # noqa: BLE001
             msg = str(e)
             status, detail = "ERROR", msg.splitlines()[0][:150]
@@ -262,6 +338,8 @@ def main() -> int:
                 print(msg, file=sys.stderr)
         tally[status] = tally.get(status, 0) + 1
         print(f"{f.stem[:30]:<30} {status:<11} {detail}", flush=True)
+    if mon is not None:
+        mon.close()
     print("\n" + "   ".join(f"{k} {v}" for k, v in sorted(tally.items())))
     return 1 if tally.get("MISMATCH") or tally.get("ERROR") else 0
 

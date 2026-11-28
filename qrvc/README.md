@@ -221,36 +221,9 @@ Result on QASMBench small: **39 circuits, 0 mismatches**. The 4 unsupported file
 benchmark files that Qiskit cannot parse either. Only scalar targets are supported: HiSEP-Q
 opcodes overlap real RVV instructions, so they would not trap.
 
-## Running on a real board (C-DAC ARIES)
-
-The same checks run on a C-DAC ARIES board (v2, v3 or ECO: THEJAS32 SoC, VEGA ET1031 RV32IM core
-at 100 MHz) over its USB-serial port. All classical instructions then run on Indian silicon, and
-each quantum instruction traps into the firmware as in QEMU.
-
-```bash
-pip install pyserial
-python tools/aries_run.py --port /dev/ttyUSB0 examples/ --shots 100     # press RESET when asked
-python labs/qec/run_lab.py --board aries --port /dev/ttyUSB0 --shots 200
-```
-
-The first run uploads a 2.5 KB resident loader through the board's boot ROM (UART boot mode,
-one press of RESET). It also reports which counters the core has and how it traps. After that,
-every circuit is loaded over the serial port with a CRC check, with no further resets. The VEGA
-ET1031 silently ignores custom-0 instructions instead of trapping, so on that core each quantum
-instruction is preceded by an `ecall`, which the firmware forwards to the host. All classical code,
-including feedback on measurement results, still runs natively on the core. See
-[`tools/board/README.md`](tools/board/README.md) for the memory map, the protocol and
-troubleshooting.
-
-**Result on a C-DAC ARIES ECO (VEGA ET1031, 100 MHz): all 8 example and error-correction-lab
-circuits pass,** 6 with the exact checks (statevector fidelity 1.000000000000 and correct
-measurement mapping) and 2 by sampling. With the same seed the outcome distributions are identical
-to QEMU's, so the ET1031 took exactly the same branches as an independent emulator in every shot.
-Each quantum instruction takes about 7 ms, almost all of it the USB-serial round trip.
-
-`--board qemu-sim` runs the identical loader flow in QEMU with the board's 250 KB memory map,
-so the hardware path is tested without a board (`tests/test_board.py`). On WSL, attach the board
-to Linux first with [usbipd-win](https://github.com/dorssel/usbipd-win).
+The firmware is plain RV32IM + Zicsr C code. Porting it to a real board such as C-DAC's
+ARIES/THEJAS32 (VEGA ET1031) means changing only three things: `UART_BASE`, `poweroff()`
+and the memory region in `link.ld`.
 
 ## Teaching lab: quantum error correction
 

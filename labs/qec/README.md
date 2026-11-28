@@ -118,6 +118,13 @@ python labs/qec/run_lab.py --qemu --shots 200 --p 0.05 0.1 0.2
 
 This takes about a minute per error rate. Every branch in the repair logic now runs on QEMU.
 
+If you have a C-DAC ARIES board, run the same points on real silicon instead. The repair logic
+then executes on the board's VEGA ET1031 core:
+
+```bash
+python labs/qec/run_lab.py --board aries --port /dev/ttyUSB0 --shots 200 --p 0.05 0.1 0.2
+```
+
 - Q10. Do the results agree with Part 3 within sampling noise? What does this independent run rule out?
 
 ## Part 5 (advanced): when correction makes things worse (25 min)
