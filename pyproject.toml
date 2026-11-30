@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,18 +8,18 @@ version = "0.1.0"
 description = "Lightweight OpenQASM 2/3 -> RISC-V quantum custom-extension compiler with a built-in verifier"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+authors = [{ name = "Sivaram Prasad Sunkara", email = "info@ssmind5tech.in" }]
+keywords = ["quantum", "openqasm", "risc-v", "compiler", "qiskit"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Topic :: Software Development :: Compilers",
+]
 dependencies = ["numpy>=1.22"]
 
-[project.optional-dependencies]
-test = ["pytest>=7"]
-board = ["pyserial>=3.5"]
-
-[project.scripts]
-qrvc = "qrvc.cli:main"
-
-[tool.setuptools]
-packages = ["qrvc"]
-
-[tool.setuptools.package-data]
-qrvc = ["targets/*.toml"]
+[project.urls]
+Homepage = "https://github.com/ssmind5tech/qrvc"
+Documentation = "https://github.com/ssmind5tech/qrvc/blob/main/docs/INTRODUCTION.md"
+Issues = "https://github.com/ssmind5tech/qrvc/issues"
