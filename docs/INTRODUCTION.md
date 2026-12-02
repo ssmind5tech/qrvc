@@ -24,17 +24,17 @@ A developer writes a quantum program in the industry-standard OpenQASM language.
 
 ## Requirements
 
-qrvc runs on any standard computer with Python 3.11 or later. All other components are optional and needed only for additional checks.
+qrvc runs on any standard computer with Python 3.10 or later. All other components are optional and needed only for additional checks.
 
 | Component | Purpose | Required |
 | --- | --- | --- |
-| Python 3.11+ with NumPy | Runs the compiler | Yes |
+| Python 3.10+ with NumPy | Runs the compiler | Yes |
 | Qiskit (IBM's open-source quantum toolkit) | Independent check of results | Optional |
 | GNU RISC-V development tools | Confirms output matches the industry-standard toolchain | Optional |
 | QEMU processor emulator | Runs translated programs on a simulated RISC-V processor | Optional |
 | Visual Studio Code | Editor extension | Optional |
 
-Linux is the tested platform. On Windows, qrvc runs inside the Windows Subsystem for Linux (WSL) with Ubuntu 24.04.
+Linux is the tested platform. On Windows, qrvc runs inside the Windows Subsystem for Linux (WSL) with Ubuntu 22.04 or 24.04.
 
 ## Installation and usage
 

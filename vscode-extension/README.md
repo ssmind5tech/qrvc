@@ -16,7 +16,7 @@ powered by the `qrvc` compiler.
 
 ## Requirements
 
-Python 3.11+ with qrvc installed:
+Python 3.10+ with qrvc installed:
 
     pip install /path/to/qrvc      # or: pip install -e .  inside the qrvc repo
 

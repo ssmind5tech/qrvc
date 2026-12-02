@@ -7,7 +7,7 @@ you can retarget the compiler without touching its code.
 It includes a built-in emulator that executes the compiled machine code and proves it equivalent
 to the source circuit. A VS Code extension wraps it all.
 
-New here? Start with the [introduction](docs/INTRODUCTION.md): a short, non-technical overview of what qrvc does, who it is for, and how it has been validated.
+New here? Start with the [introduction](https://github.com/ssmind5tech/qrvc/blob/main/docs/INTRODUCTION.md): a short, non-technical overview of what qrvc does, who it is for, and how it has been validated.
 
 ```
 OpenQASM ──parse──► AST ──lower──► IR ──decompose──► native IR ──optimise──► codegen ──► RISC-V
@@ -19,8 +19,16 @@ OpenQASM ──parse──► AST ──lower──► IR ──decompose──�
 ## Install
 
 ```bash
-pip install -e .            # Python 3.11+, depends only on numpy
+pip install qrvc            # Python 3.10+, depends only on numpy
 qrvc targets
+```
+
+To work on qrvc itself, or to use the examples, labs and tools in this repository:
+
+```bash
+git clone https://github.com/ssmind5tech/qrvc
+cd qrvc
+pip install -e ".[test]"
 ```
 
 ## Quick start
@@ -239,7 +247,7 @@ every circuit is loaded over the serial port with a CRC check, with no further r
 ET1031 silently ignores custom-0 instructions instead of trapping, so on that core each quantum
 instruction is preceded by an `ecall`, which the firmware forwards to the host. All classical code,
 including feedback on measurement results, still runs natively on the core. See
-[`tools/board/README.md`](tools/board/README.md) for the memory map, the protocol and
+[`tools/board/README.md`](https://github.com/ssmind5tech/qrvc/blob/main/tools/board/README.md) for the memory map, the protocol and
 troubleshooting.
 
 **Result on a C-DAC ARIES ECO (VEGA ET1031, 100 MHz): all 8 example and error-correction-lab
@@ -282,7 +290,7 @@ python labs/qec/run_lab.py
 - listing view, Verify, and Run commands
 - a status-bar target picker
 
-Install `qrvc-vscode-0.1.0.vsix` with **Extensions → … → Install from VSIX**, then set
+Download `qrvc-vscode-0.1.0.vsix` from the [Releases page](https://github.com/ssmind5tech/qrvc/releases) and install it with **Extensions → … → Install from VSIX**, then set
 `qrvc.pythonPath` if qrvc isn't installed in your default `python3`.
 
 ## Limitations and next steps
